@@ -1,0 +1,8 @@
+[package]
+name = "volt-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Zero-dependency safe Rust industrial power systems kernel: Newton-Raphson Load Flow, IEC 60909 Short-Circuit, IEC 60255/LSIG TCC Protection Coordination, PUIL 2020 Cable Sizing, IEEE 1584 Arc-Flash, IEEE 519 Harmonics, and IEC 60617 DXF SLD Compiler."
+
+[dependencies]

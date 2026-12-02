@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoltKernel Studio — Rust/WASM Industrial Power Systems Engine</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23B85A18'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='monospace' font-weight='700' font-size='15' fill='%23fff'%3EVK%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="brand-mark">VK</div>
+      <div class="brand-title">
+        <h1>VoltKernel Power Systems Studio</h1>
+        <span class="brand-sub" id="wasmStatus">Loading volt_wasm.wasm…</span>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <select id="presetSelect" class="select-ctrl" aria-label="Plant Preset">
+        <option value="industrial-plant-1600">1600 kVA Industrial Manufacturing Plant</option>
+        <option value="datacenter-tier3-2500">2500 kVA Tier-III Data Center Train</option>
+        <option value="hospital-essential-1000">1000 kVA Hospital Essential ATS</option>
+      </select>
+
+      <div class="segmented" role="group" aria-label="ATS Power Source">
+        <button class="seg-btn active" data-ats="UTILITY">PLN 20kV</button>
+        <button class="seg-btn" data-ats="GENSET">ATS Genset</button>
+      </div>
+
+      <button id="btnFault" class="btn btn-primary">⚡ Inject Fault</button>
+      <button id="btnExportDxf" class="btn">Export .DXF</button>
+      <button id="btnExportJson" class="btn btn-ghost">JSON</button>
+      <button id="btnTheme" class="btn btn-ghost">☾ Control Room</button>
+    </div>
+  </header>
+
+  <section class="telemetry-strip" aria-label="Live Plant Telemetry">
+    <div class="telem-cell">
+      <span class="telem-lbl">Active Load / Losses</span>
+      <span class="telem-val" id="tLoadVal">—</span>
+      <span class="telem-meta" id="tLoadMeta">—</span>
+    </div>
+    <div class="telem-cell">
+      <span class="telem-lbl">Plant Power Factor</span>
+      <span class="telem-val" id="tPfVal">—</span>
+      <span class="telem-meta" id="tPfMeta">—</span>
+    </div>
+    <div class="telem-cell">
+      <span class="telem-lbl">Peak IEC 60909 Ik3</span>
+      <span class="telem-val" id="tScVal">—</span>
+      <span class="telem-meta" id="tScMeta">—</span>
+    </div>
+    <div class="telem-cell">
+      <span class="telem-lbl">TCC Selectivity</span>
+      <span class="telem-val" id="tSelVal">—</span>
+      <span class="telem-meta" id="tSelMeta">—</span>
+    </div>
+    <div class="telem-cell">
+      <span class="telem-lbl">IEEE 1584 Arc-Flash</span>
+      <span class="telem-val" id="tAfVal">—</span>
+      <span class="telem-meta" id="tAfMeta">—</span>
+    </div>
+    <div class="telem-cell">
+      <span class="telem-lbl">IEEE 519 Harmonics</span>
+      <span class="telem-val" id="tHarmVal">—</span>
+      <span class="telem-meta" id="tHarmMeta">—</span>
+    </div>
+  </section>
+
+  <main class="workbench">
+    <div class="stage-col">
+      <!-- Primary Focal Point: Live Interactive IEC 60617 SLD -->
+      <section class="panel">
+        <div class="panel-head">
+          <div class="panel-title">
+            <span>Single-Line Diagram (IEC 60617)</span>
+            <span class="badge badge-copper">LIVE WASM SOLVER</span>
+          </div>
+          <div class="segmented" role="group" aria-label="Fault Type">
+            <button class="seg-btn active-fault" data-ftype="3PH">3Φ Bolted</button>
+            <button class="seg-btn" data-ftype="LL">L-L</button>
+            <button class="seg-btn" data-ftype="SLG">SLG</button>
+          </div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="sldCanvas" aria-label="Interactive Single Line Diagram"></canvas>
+          <div class="canvas-hint">Click any busbar to target · Click any breaker [×] to open/close</div>
+        </div>
+        <div class="fault-strip" id="faultStrip">
+          <span id="faultSummary"></span>
+          <div class="trip-pills" id="tripTimeline"></div>
+        </div>
+      </section>
+
+      <!-- Synchronized Log-Log TCC Plotter + 3D Industrial Switchroom Cutaway -->
+      <div class="dual-viz">
+        <section class="panel">
+          <div class="panel-head">
+            <div class="panel-title">Time-Current Coordination (Log-Log TCC)</div>
+            <span class="mono" style="font-size:11px;color:var(--ink-3)">IEC 60255 · 60947-2 · I²t</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="tccCanvas" aria-label="Time Current Coordination Curves"></canvas>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div class="panel-title">3D Switchroom Cutaway &amp; Z-Zones</div>
+            <span class="mono" style="font-size:11px;color:var(--ink-3)">Drag to Orbit · Scroll Zoom</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="room3dCanvas" aria-label="3D Electrical Switchroom Cutaway"></canvas>
+          </div>
+        </section>
+      </div>
+
+      <!-- Engineering Calculation Tables & Custom Topology Editor -->
+      <section class="panel">
+        <div class="tabs" role="tablist">
+          <button class="tab-btn active" data-tab="tabBuses">Bus Flow · IEC 60909 · Arc-Flash</button>
+          <button class="tab-btn" data-tab="tabTopology">Topology Editor</button>
+          <button class="tab-btn" data-tab="tabSelectivity">Selectivity Matrix</button>
+          <button class="tab-btn" data-tab="tabFeeders">PUIL 2020 Feeders</button>
+          <button class="tab-btn" data-tab="tabMotors">Motor Start &amp; IEEE 519</button>
+          <button class="tab-btn" data-tab="tabChecks">3D Clash &amp; Icu/I²t Audit</button>
+        </div>
+
+        <div id="tabTopology" class="tab-pane">
+          <div class="topo-bar">
+            <div>
+              <strong style="font-size:12px;">Custom Plant Network Builder</strong>
+              <span class="badge badge-copper" id="topoModeBadge" style="margin-left:6px;">PRESET BASE</span>
+            </div>
+            <div class="topo-actions">
+              <button id="btnAddFeeder" class="btn btn-sm btn-primary" type="button">+ Add Feeder / Bus</button>
+              <button id="btnSaveNet" class="btn btn-sm" type="button">Save .json</button>
+              <button id="btnLoadNet" class="btn btn-sm" type="button">Import .json</button>
+              <input id="fileLoadNet" type="file" accept=".json,application/json" style="display:none" />
+              <button id="btnResetNet" class="btn btn-sm btn-ghost" type="button">Reset</button>
+            </div>
+          </div>
+
+          <div class="topo-source-grid">
+            <div class="mini-field">
+              <label for="edTxKva">TX Rated (kVA)</label>
+              <input id="edTxKva" class="cell-input" type="number" min="100" max="10000" step="100" />
+            </div>
+            <div class="mini-field">
+              <label for="edTxUk">TX Impedance uk%</label>
+              <input id="edTxUk" class="cell-input" type="number" min="3.0" max="12.0" step="0.25" />
+            </div>
+            <div class="mini-field">
+              <label for="edTxVg">Vector Group</label>
+              <select id="edTxVg" class="cell-select">
+                <option value="Dyn11">Dyn11</option>
+                <option value="YNyn0">YNyn0</option>
+                <option value="Dd0">Dd0</option>
+              </select>
+            </div>
+            <div class="mini-field">
+              <label for="edUtilMva">Utility S''k (MVA)</label>
+              <input id="edUtilMva" class="cell-input" type="number" min="25" max="2000" step="25" />
+            </div>
+            <div class="mini-field">
+              <label for="edGenKva">Genset (kVA)</label>
+              <input id="edGenKva" class="cell-input" type="number" min="50" max="5000" step="50" />
+            </div>
+          </div>
+
+          <table class="eng-table">
+            <thead>
+              <tr>
+                <th>Panel / Bus Name</th>
+                <th>Area (mm²)</th>
+                <th>Runs</th>
+                <th>Len (m)</th>
+                <th>Mat / Ins</th>
+                <th>Breaker (A / kA)</th>
+                <th>Load (kW / PF)</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="tblTopology"></tbody>
+          </table>
+        </div>
+
+        <div id="tabBuses" class="tab-pane active">
+          <table class="eng-table">
+            <thead>
+              <tr>
+                <th>Bus</th>
+                <th class="num">Vnom</th>
+                <th class="num">V (p.u.)</th>
+                <th class="num">ΔV %</th>
+                <th class="num">Ik3 (kA)</th>
+                <th class="num">Ik1 (kA)</th>
+                <th class="num">ip (kA)</th>
+                <th class="num">E (cal/cm²)</th>
+                <th>PPE / Status</th>
+              </tr>
+            </thead>
+            <tbody id="tblBuses"></tbody>
+          </table>
+        </div>
+
+        <div id="tabSelectivity" class="tab-pane">
+          <table class="eng-table">
+            <thead>
+              <tr>
+                <th>Downstream</th>
+                <th>Upstream</th>
+                <th class="num">Max Ik3</th>
+                <th class="num">DS Clear</th>
+                <th class="num">US Pickup</th>
+                <th class="num">Margin Δt</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="tblSelectivity"></tbody>
+          </table>
+        </div>
+
+        <div id="tabFeeders" class="tab-pane">
+          <table class="eng-table">
+            <thead>
+              <tr>
+                <th>Branch</th>
+                <th>Type</th>
+                <th class="num">P (kW)</th>
+                <th class="num">I (A)</th>
+                <th class="num">Iz / Ir</th>
+                <th class="num">Load %</th>
+                <th class="num">Loss</th>
+                <th class="num">Min PE</th>
+                <th>PUIL Status</th>
+              </tr>
+            </thead>
+            <tbody id="tblBranches"></tbody>
+          </table>
+        </div>
+
+        <div id="tabMotors" class="tab-pane">
+          <table class="eng-table">
+            <thead>
+              <tr>
+                <th>Motor</th>
+                <th>Starter</th>
+                <th class="num">I_LRC</th>
+                <th class="num">V_start</th>
+                <th class="num">Term Dip</th>
+                <th class="num">Bus Dip</th>
+                <th class="num">Torque</th>
+                <th>IEEE 399</th>
+              </tr>
+            </thead>
+            <tbody id="tblMotors"></tbody>
+          </table>
+          <div style="margin-top:12px;">
+            <div class="mono" style="font-size:11px;font-weight:700" id="harmNote"></div>
+            <div class="harm-bars" id="harmBars"></div>
+          </div>
+        </div>
+
+        <div id="tabChecks" class="tab-pane">
+          <div class="check-list" id="switchroomChecks"></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Right Instrumentation Inspector Column -->
+    <aside class="inspector-col">
+      <!-- Protection Trip Unit Dials -->
+      <section class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Trip Unit &amp; Relay Dials</div>
+          <span class="badge badge-ok">LIVE TCC</span>
+        </div>
+        <div class="panel-body ctrl-grid">
+          <div class="ctrl-row">
+            <label class="ctrl-label" for="breakerSelect">Active Protective Device</label>
+            <select id="breakerSelect" class="select-ctrl"></select>
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>Long-Time Pickup (Ir)</span><span class="mono" id="valIr">—</span></div>
+            <input id="slIr" type="range" min="0.4" max="1.0" step="0.02" value="0.85" />
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>Long-Time Delay (tr)</span><span class="mono" id="valTr">—</span></div>
+            <input id="slTr" type="range" min="0.5" max="16.0" step="0.5" value="8.0" />
+          </div>
+          <div class="ctrl-row" id="rowIsd">
+            <div class="ctrl-label"><span>Short-Time Pickup (Isd)</span><span class="mono" id="valIsd">—</span></div>
+            <input id="slIsd" type="range" min="2.0" max="10.0" step="0.5" value="6.0" />
+          </div>
+          <div class="ctrl-row" id="rowTsd">
+            <div class="ctrl-label"><span>Short-Time Delay (tsd)</span><span class="mono" id="valTsd">—</span></div>
+            <input id="slTsd" type="range" min="0.04" max="0.50" step="0.02" value="0.10" />
+          </div>
+          <div class="ctrl-row" id="rowTms" style="display:none">
+            <div class="ctrl-label"><span>IEC 60255 Time Multiplier (TMS)</span><span class="mono" id="valTms">—</span></div>
+            <input id="slTms" type="range" min="0.05" max="1.20" step="0.05" value="0.90" />
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>Instantaneous (Ii, 0 = OFF)</span><span class="mono" id="valIi">—</span></div>
+            <input id="slIi" type="range" min="0.0" max="18.0" step="1.0" value="12.0" />
+          </div>
+        </div>
+      </section>
+
+      <!-- Plant Operating Conditions & Harmonics Lab -->
+      <section class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Plant Dispatch &amp; Power Quality</div>
+        </div>
+        <div class="panel-body ctrl-grid">
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>Plant Demand Scale</span><span class="mono" id="valLoadScale">100%</span></div>
+            <input id="slLoadScale" type="range" min="0.4" max="1.5" step="0.05" value="1.0" />
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>Transformer HV Tap</span><span class="mono" id="valTap">1.000 pu</span></div>
+            <input id="slTap" type="range" min="0.95" max="1.05" step="0.025" value="1.0" />
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>Capacitor Bank Steps</span><span class="mono" id="valCapSteps">4 / 6 steps</span></div>
+            <input id="slCapSteps" type="range" min="0" max="6" step="1" value="4" />
+          </div>
+          <div class="inline-pair">
+            <div class="ctrl-row">
+              <label class="ctrl-label" for="selDetune">Cap Detuning</label>
+              <select id="selDetune" class="select-ctrl">
+                <option value="7">7% (189 Hz Safe)</option>
+                <option value="14">14% (134 Hz Heavy)</option>
+                <option value="0">0% (Undetuned Risk)</option>
+              </select>
+            </div>
+            <div class="ctrl-row">
+              <label class="ctrl-label" for="selMotorMethod">Chiller Starter</label>
+              <select id="selMotorMethod" class="select-ctrl">
+                <option value="STAR_DELTA">Star-Delta (Y-Δ)</option>
+                <option value="DOL">DOL (6.5×In)</option>
+                <option value="SOFT_STARTER">Soft Starter</option>
+                <option value="VFD">VFD (1.15×In)</option>
+              </select>
+            </div>
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>Fault Arc Resistance (Rf)</span><span class="mono" id="valRf">0.00 Ω</span></div>
+            <input id="slRf" type="range" min="0.0" max="0.25" step="0.01" value="0.0" />
+          </div>
+        </div>
+      </section>
+
+      <!-- Zero-Dep Architecture Provenance -->
+      <section class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Kernel Provenance</div>
+          <span class="badge badge-ok">0 DEPS</span>
+        </div>
+        <div class="panel-body mono" style="font-size:11px;color:var(--ink-2);display:flex;flex-direction:column;gap:5px;">
+          <div>Engine: Pure Safe Rust (#![forbid(unsafe_code)])</div>
+          <div>Target: wasm32-unknown-unknown (387 KB raw · 0 deps)</div>
+          <div>Solvers: Polar NR · IEC 60909 · IEC 60255 · IEEE 1584 · PUIL 2020 · IEEE 519 · DXF R2000</div>
+          <div>CAD Pipeline: Single-Source-of-Truth DXF → CADCraft DWG/PDF/PNG</div>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

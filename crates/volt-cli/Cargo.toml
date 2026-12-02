@@ -1,0 +1,13 @@
+[package]
+name = "volt-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Native CLI, verification harness, benchmark runner, and CAD SLD emitter for volt-core."
+
+[[bin]]
+name = "volt-kernel"
+path = "src/main.rs"
+
+[dependencies]
+volt-core = { path = "../volt-core" }

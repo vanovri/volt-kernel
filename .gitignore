@@ -1,0 +1,8 @@
+/target/
+**/__pycache__/
+*.pyc
+qa_screenshots/
+.playwright-cli/
+**/roundtrip_report/
+ci_out/
+

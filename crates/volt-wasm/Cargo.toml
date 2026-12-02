@@ -1,0 +1,12 @@
+[package]
+name = "volt-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Zero-dependency wasm32-unknown-unknown bridge for volt-core."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+volt-core = { path = "../volt-core" }
